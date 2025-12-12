@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Google Contacts Birthday Extractor</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+        }
+        .upload-area {
+            border: 2px dashed #ccc;
+            border-radius: 8px;
+            padding: 40px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .upload-area:hover {
+            border-color: #4285f4;
+            background-color: #f8f9fa;
+        }
+        .upload-area.dragover {
+            border-color: #4285f4;
+            background-color: #e8f0fe;
+        }
+        input[type="file"] {
+            display: none;
+        }
+        .button {
+            background-color: #4285f4;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            margin-top: 20px;
+        }
+        .button:hover {
+            background-color: #3367d6;
+        }
+        .button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        .results {
+            margin-top: 30px;
+            padding: 20px;
+            background-color: #f8f9fa;
+            border-radius: 4px;
+        }
+        .birthday-list {
+            margin-top: 15px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        .birthday-item {
+            padding: 8px;
+            border-bottom: 1px solid #e0e0e0;
+        }
+        .success {
+            color: #0f9d58;
+            font-weight: 500;
+        }
+        .error {
+            color: #d93025;
+            font-weight: 500;
+        }
+        .info-box {
+            background-color: #e8f0fe;
+            border-left: 4px solid #4285f4;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 4px;
+        }
+        .info-box h3 {
+            margin: 0 0 10px 0;
+            color: #1967d2;
+            font-size: 16px;
+        }
+        .info-box p {
+            margin: 5px 0;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+        .info-box ol {
+            margin: 10px 0;
+            padding-left: 20px;
+        }
+        .info-box li {
+            margin: 5px 0;
+        }
+        .info-box img {
+            max-width: 100%;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            margin-top: 10px;
+        }
+        .privacy-note {
+            background-color: #e6f4ea;
+            border-left: 4px solid #0f9d58;
+            padding: 12px;
+            margin-bottom: 20px;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        .privacy-note strong {
+            color: #0f9d58;
+        }
+        .footer {
+            margin-top: 30px;
+            padding-top: 20px;
+            border-top: 1px solid #e0e0e0;
+            text-align: center;
+            font-size: 14px;
+            color: #666;
+        }
+        .footer a {
+            color: #4285f4;
+            text-decoration: none;
+        }
+        .footer a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Google Contacts Birthday Extractor</h1>
+        <p class="subtitle">Upload your Google Contacts CSV export to extract birthdays and generate an iCalendar file</p>
+
+        <div class="privacy-note">
+            <strong>Privacy First:</strong> All data processing happens locally in your browser. Your contact information never leaves your computer.
+        </div>
+
+        <div class="info-box">
+            <h3>How to export your Google Contacts:</h3>
+            <ol>
+                <li>Visit <a href="https://contacts.google.com" target="_blank">contacts.google.com</a> on your desktop</li>
+                <li>Click the <strong>Export</strong> button in the left sidebar</li>
+                <li>Select <strong>Google CSV</strong> format</li>
+                <li>Click <strong>Export</strong> and save the file</li>
+            </ol>
+            <img src="export_contacts.png" alt="Export contacts button location">
+        </div>
+
+        <div class="upload-area" id="uploadArea">
+            <p>Click to select or drag and drop your contacts.csv file here</p>
+            <input type="file" id="fileInput" accept=".csv">
+        </div>
+
+        <div id="results" style="display: none;">
+            <div class="results">
+                <p id="statusMessage"></p>
+                <div id="birthdayList" class="birthday-list"></div>
+                <button class="button" id="downloadButton" style="display: none;">Download iCalendar File</button>
+            </div>
+        </div>
+
+        <div class="footer">
+            <p>Made with care for your privacy | <a href="https://github.com/svelle/google-contacts-birthday-exporter" target="_blank">View on GitHub</a></p>
+        </div>
+    </div>
+
+    <script>
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const results = document.getElementById('results');
+        const statusMessage = document.getElementById('statusMessage');
+        const birthdayList = document.getElementById('birthdayList');
+        const downloadButton = document.getElementById('downloadButton');
+
+        let icalContent = '';
+
+        uploadArea.addEventListener('click', () => fileInput.click());
+
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            const file = e.dataTransfer.files[0];
+            if (file && file.name.endsWith('.csv')) {
+                processFile(file);
+            } else {
+                alert('Please upload a CSV file');
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                processFile(file);
+            }
+        });
+
+        function parseCSV(text) {
+            const lines = [];
+            let current = '';
+            let inQuotes = false;
+
+            for (let i = 0; i < text.length; i++) {
+                const char = text[i];
+                const nextChar = text[i + 1];
+
+                if (char === '"') {
+                    if (inQuotes && nextChar === '"') {
+                        current += '"';
+                        i++;
+                    } else {
+                        inQuotes = !inQuotes;
+                    }
+                } else if (char === '\n' && !inQuotes) {
+                    if (current || lines.length === 0) {
+                        lines.push(current);
+                        current = '';
+                    }
+                } else {
+                    current += char;
+                }
+            }
+
+            if (current) {
+                lines.push(current);
+            }
+
+            return lines.map(line => {
+                const fields = [];
+                let field = '';
+                let inQuotes = false;
+
+                for (let i = 0; i < line.length; i++) {
+                    const char = line[i];
+                    const nextChar = line[i + 1];
+
+                    if (char === '"') {
+                        if (inQuotes && nextChar === '"') {
+                            field += '"';
+                            i++;
+                        } else {
+                            inQuotes = !inQuotes;
+                        }
+                    } else if (char === ',' && !inQuotes) {
+                        fields.push(field);
+                        field = '';
+                    } else {
+                        field += char;
+                    }
+                }
+                fields.push(field);
+                return fields;
+            });
+        }
+
+        function processFile(file) {
+            const reader = new FileReader();
+
+            reader.onload = (e) => {
+                try {
+                    const text = e.target.result;
+                    const rows = parseCSV(text);
+
+                    if (rows.length === 0) {
+                        throw new Error('CSV file is empty');
+                    }
+
+                    const headers = rows[0];
+                    const birthdayIndex = headers.indexOf('Birthday');
+                    const firstNameIndex = headers.indexOf('First Name');
+                    const lastNameIndex = headers.indexOf('Last Name');
+
+                    if (birthdayIndex === -1) {
+                        throw new Error('Birthday column not found in CSV');
+                    }
+
+                    const birthdays = [];
+
+                    for (let i = 1; i < rows.length; i++) {
+                        const row = rows[i];
+                        const birthday = row[birthdayIndex];
+
+                        if (birthday && birthday.trim()) {
+                            const firstName = row[firstNameIndex] || '';
+                            const lastName = row[lastNameIndex] || '';
+                            const name = `${firstName} ${lastName}`.trim() || 'Unknown';
+
+                            birthdays.push({
+                                name: name,
+                                date: birthday.trim()
+                            });
+                        }
+                    }
+
+                    if (birthdays.length === 0) {
+                        statusMessage.className = 'error';
+                        statusMessage.textContent = 'No birthdays found in the CSV file';
+                        results.style.display = 'block';
+                        birthdayList.innerHTML = '';
+                        downloadButton.style.display = 'none';
+                        return;
+                    }
+
+                    generateICalendar(birthdays);
+                    displayResults(birthdays);
+
+                } catch (error) {
+                    statusMessage.className = 'error';
+                    statusMessage.textContent = `Error: ${error.message}`;
+                    results.style.display = 'block';
+                    birthdayList.innerHTML = '';
+                    downloadButton.style.display = 'none';
+                }
+            };
+
+            reader.readAsText(file);
+        }
+
+        function generateICalendar(birthdays) {
+            let ical = 'BEGIN:VCALENDAR\r\n';
+            ical += 'VERSION:2.0\r\n';
+            ical += 'PRODID:-//Google Contacts Birthday Extractor//EN\r\n';
+            ical += 'CALSCALE:GREGORIAN\r\n';
+            ical += 'METHOD:PUBLISH\r\n';
+            ical += 'X-WR-CALNAME:Birthdays\r\n';
+            ical += 'X-WR-TIMEZONE:UTC\r\n';
+
+            birthdays.forEach(birthday => {
+                const date = birthday.date.replace(/-/g, '');
+                const uid = `birthday-${birthday.name.replace(/\s/g, '-')}-${date}@contacts`;
+
+                ical += 'BEGIN:VEVENT\r\n';
+                ical += `UID:${uid}\r\n`;
+                ical += `DTSTART;VALUE=DATE:${date}\r\n`;
+                ical += `SUMMARY:${birthday.name}'s Birthday\r\n`;
+                ical += `RRULE:FREQ=YEARLY\r\n`;
+                ical += 'TRANSP:TRANSPARENT\r\n';
+                ical += 'CLASS:PUBLIC\r\n';
+                ical += `DESCRIPTION:Birthday of ${birthday.name}\r\n`;
+
+                const now = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+                ical += `DTSTAMP:${now}\r\n`;
+
+                ical += 'END:VEVENT\r\n';
+            });
+
+            ical += 'END:VCALENDAR\r\n';
+
+            icalContent = ical;
+        }
+
+        function displayResults(birthdays) {
+            statusMessage.className = 'success';
+            statusMessage.textContent = `Found ${birthdays.length} birthday${birthdays.length !== 1 ? 's' : ''}:`;
+
+            birthdayList.innerHTML = birthdays
+                .sort((a, b) => a.date.localeCompare(b.date))
+                .map(b => `<div class="birthday-item"><strong>${b.name}</strong> - ${formatDate(b.date)}</div>`)
+                .join('');
+
+            results.style.display = 'block';
+            downloadButton.style.display = 'block';
+        }
+
+        function formatDate(dateStr) {
+            const date = new Date(dateStr + 'T00:00:00');
+            return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+        }
+
+        downloadButton.addEventListener('click', () => {
+            const blob = new Blob([icalContent], { type: 'text/calendar;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'birthdays.ical';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        });
+    </script>
+</body>
+</html>
